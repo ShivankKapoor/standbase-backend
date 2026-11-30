@@ -32,10 +32,10 @@ class EntryRateLimitFilterTest {
         SecurityContextHolder.clearContext();
     }
 
-    /** Sends 35 requests and returns how many were refused with 429. */
-    private int blockedOutOf35(String uri) throws Exception {
+    /** Sends 125 requests and returns how many were refused with 429. */
+    private int blockedOutOf125(String uri) throws Exception {
         int blocked = 0;
-        for (int i = 0; i < 35; i++) {
+        for (int i = 0; i < 125; i++) {
             MockHttpServletResponse response = new MockHttpServletResponse();
             filter.doFilter(new MockHttpServletRequest("GET", uri), response, new MockFilterChain());
             if (response.getStatus() == 429) {
@@ -51,22 +51,22 @@ class EntryRateLimitFilterTest {
             "/heatmap", "/%68eatmap",
             "/todos", "/todos/summary", "/%74odos", "/credits", "/credits/2026-01-01", "/%63redits"})
     void limitsHoweverThePathIsEncoded(String uri) throws Exception {
-        assertThat(blockedOutOf35(uri)).isEqualTo(5);
+        assertThat(blockedOutOf125(uri)).isEqualTo(5);
     }
 
     @Test
     void allPathsShareOneBudget() throws Exception {
         for (String uri : List.of("/entry", "/todos", "/credits")) {
-            for (int i = 0; i < 10; i++) {
+            for (int i = 0; i < 40; i++) {
                 filter.doFilter(new MockHttpServletRequest("GET", uri), new MockHttpServletResponse(), new MockFilterChain());
             }
         }
-        assertThat(blockedOutOf35("/heatmap")).isEqualTo(35);
+        assertThat(blockedOutOf125("/heatmap")).isEqualTo(125);
     }
 
     @Test
     void ignoresOtherPaths() throws Exception {
-        assertThat(blockedOutOf35("/health")).isZero();
-        assertThat(blockedOutOf35("/entryx")).isZero();
+        assertThat(blockedOutOf125("/health")).isZero();
+        assertThat(blockedOutOf125("/entryx")).isZero();
     }
 }

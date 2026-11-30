@@ -174,7 +174,7 @@ All limits are in-memory (per instance) and reset on restart.
 |--------|------------|-----|-------|
 | `AuthRateLimitFilter` | `POST /auth/login`, `POST /auth/totp/verify` | client IP | 10 failed (`401`) attempts per 15 minutes |
 | `InvalidTokenRateLimitFilter` | any request with a Bearer token | client IP | 5 rejected tokens per hour, so bad tokens can't be used to hammer Aldrop |
-| `EntryRateLimitFilter` | `/entry/**`, `/session/**`, `/heatmap/**`, `/todos/**`, `/credits/**` | user | 30 requests per minute, shared across all of them |
+| `EntryRateLimitFilter` | `/entry/**`, `/session/**`, `/heatmap/**`, `/todos/**`, `/credits/**` | user | 120 requests per minute, shared across all of them |
 
 Exceeded limits return `429` with a `Retry-After` header.
 

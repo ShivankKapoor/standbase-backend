@@ -53,7 +53,7 @@ class FilterEdgeCaseTest {
                 new UsernamePasswordAuthenticationToken("not-a-uuid", null, List.of()));
         EntryRateLimitFilter filter = new EntryRateLimitFilter();
 
-        for (int i = 0; i < 35; i++) {
+        for (int i = 0; i < 125; i++) {
             MockHttpServletResponse response = new MockHttpServletResponse();
             filter.doFilter(request("GET", "/entry", null), response, new MockFilterChain());
             assertThat(response.getStatus()).isEqualTo(200);
