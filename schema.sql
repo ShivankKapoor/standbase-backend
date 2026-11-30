@@ -38,10 +38,16 @@ CREATE TABLE IF NOT EXISTS todos (
     completed   BOOLEAN NOT NULL DEFAULT FALSE,
     cancelled   BOOLEAN NOT NULL DEFAULT FALSE,
     position    INTEGER NOT NULL DEFAULT 0,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    parent_id   UUID REFERENCES todos(id) ON DELETE CASCADE  -- NULL for top-level todos
 );
 
+-- Adds parent_id to databases created before child todos existed
+ALTER TABLE todos
+    ADD COLUMN IF NOT EXISTS parent_id UUID REFERENCES todos(id) ON DELETE CASCADE;
+
 CREATE INDEX IF NOT EXISTS todos_user_date_idx ON todos (user_id, entry_date, position ASC);
+CREATE INDEX IF NOT EXISTS todos_parent_idx ON todos (parent_id);
 
 CREATE TABLE IF NOT EXISTS credit_days (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
