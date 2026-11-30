@@ -35,6 +35,7 @@ The REST API for [Standbase](https://standbase.shivankkapoor.com), a personal st
 ## Prerequisites
 
 - Java 25+
+- Docker, to run the tests (`./gradlew test` starts a throwaway PostgreSQL)
 - PostgreSQL (run `schema.sql` to initialise tables, indexes, and the `standbase_app` role)
 - A running [Aldrop](https://github.com/ShivankKapoor/aldrop) instance with a platform registered
   for Standbase (see that repo's README for platform setup)
@@ -133,12 +134,12 @@ All endpoints below require `Authorization: Bearer <token>`.
 | `POST` | `/entry` | Create or update the entry for `date` — `{ date, content, dayType }` |
 | `DELETE` | `/entry/{date}` | Delete an entry by date (`204`, or `404` if none) |
 | `GET` | `/heatmap?today=` | Word count and day type for each entry in the year up to `today` (`YYYY-MM-DD`), plus the average words per entry |
-| `GET` | `/todos?date=` | List todos for a date, ordered by position |
-| `GET` | `/todos/summary?year=&month=` | Per date in the month that has todos: `{ date, allCompleted }` (completed or cancelled counts as done) |
-| `POST` | `/todos` | Create a todo — `{ entryDate, content }`; appended at the end of that date's list |
-| `PUT` | `/todos/{id}` | Partial update of `content`, `completed`, `cancelled`, or `entryDate` (changing the date moves the todo to the end of the new date's list) |
-| `PUT` | `/todos/reorder` | Reorder todos — `{ ids: [...] }` in the desired order |
-| `DELETE` | `/todos/{id}` | Delete a todo (`204`, or `404` if not yours / missing) |
+| `GET` | `/todos?date=` | List todos for a date, ordered by position within each sibling group (flat list; children carry `parentId`) |
+| `GET` | `/todos/summary?year=&month=` | Per date in the month that has todos: `{ date, allCompleted }` (completed or cancelled counts as done, as does a child of a cancelled todo) |
+| `POST` | `/todos` | Create a todo — `{ entryDate, content, parentId? }`; appended after its siblings. A child takes its parent's date. One level of nesting only (`400` otherwise) |
+| `PUT` | `/todos/{id}` | Partial update of `content`, `completed`, `cancelled`, or `entryDate` (changing the date moves the todo and its children to the end of the new date's list; a child can't be moved alone). Completing a parent completes its non-cancelled children |
+| `PUT` | `/todos/reorder` | Reorder siblings — `{ ids: [...] }` in the desired order; all must share a date and parent (`400` otherwise) |
+| `DELETE` | `/todos/{id}` | Delete a todo and its children (`204`, or `404` if not yours / missing) |
 | `GET` | `/credits?year=&month=` | `{ used, workedDays, average, days: [{ date, monthTotal, didNotWork, used }] }` for a month |
 | `PUT` | `/credits/{date}` | Set a day's `{ monthTotal, didNotWork }` (not both); `null` and `false` clears it. Returns the updated month. `400` if the total is out of order with other days |
 
@@ -173,7 +174,7 @@ All limits are in-memory (per instance) and reset on restart.
 |--------|------------|-----|-------|
 | `AuthRateLimitFilter` | `POST /auth/login`, `POST /auth/totp/verify` | client IP | 10 failed (`401`) attempts per 15 minutes |
 | `InvalidTokenRateLimitFilter` | any request with a Bearer token | client IP | 5 rejected tokens per hour, so bad tokens can't be used to hammer Aldrop |
-| `EntryRateLimitFilter` | `/entry/**`, `/session/**`, `/heatmap/**`, `/todos/**`, `/credits/**` | user | 30 requests per minute, shared across all of them |
+| `EntryRateLimitFilter` | `/entry/**`, `/session/**`, `/heatmap/**`, `/todos/**`, `/credits/**` | user | 120 requests per minute, shared across all of them |
 
 Exceeded limits return `429` with a `Retry-After` header.
 

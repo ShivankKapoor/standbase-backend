@@ -28,4 +28,6 @@ public class Todo {
     private int position;
     @Column(name = "created_at")
     private OffsetDateTime createdAt;
+    @Column(name = "parent_id")
+    private UUID parentId;
 }

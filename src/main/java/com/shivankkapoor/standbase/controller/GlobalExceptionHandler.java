@@ -1,6 +1,7 @@
 package com.shivankkapoor.standbase.controller;
 
 import com.shivankkapoor.standbase.service.InvalidCreditDayException;
+import com.shivankkapoor.standbase.service.InvalidTodoException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -30,6 +31,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(InvalidCreditDayException.class)
     public ResponseEntity<Map<String, String>> handleInvalidCreditDay(InvalidCreditDayException ex) {
+        return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+    }
+
+    @ExceptionHandler(InvalidTodoException.class)
+    public ResponseEntity<Map<String, String>> handleInvalidTodo(InvalidTodoException ex) {
         return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
     }
 

@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -429,5 +430,182 @@ class TodoServiceTest {
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getId()).isEqualTo(ownId);
+    }
+
+    private Todo buildChild(Todo parent, int position) {
+        Todo child = buildTodo(UUID.randomUUID(), parent.getUserId(), position);
+        child.setParentId(parent.getId());
+        child.setEntryDate(parent.getEntryDate());
+        return child;
+    }
+
+    private void stubDay(LocalDate date, Todo... todos) {
+        when(todoRepository.findByUserIdAndEntryDateOrderByPositionAscCreatedAtAsc(USER_ID, date))
+                .thenReturn(List.of(todos));
+    }
+
+    private void stubFind(Todo todo) {
+        when(todoRepository.findById(todo.getId())).thenReturn(Optional.of(todo));
+        when(todoRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    private CreateTodoRequestDTO childRequest(UUID parentId, LocalDate date) {
+        CreateTodoRequestDTO dto = new CreateTodoRequestDTO();
+        dto.setEntryDate(date);
+        dto.setContent("Child");
+        dto.setParentId(parentId);
+        return dto;
+    }
+
+    @Test
+    void createTodo_child_takesParentDateAndNumbersAmongSiblings() {
+        Todo parent = buildTodo(UUID.randomUUID(), USER_ID, 4);
+        stubFind(parent);
+        stubDay(DATE, parent, buildChild(parent, 1));
+
+        Todo result = todoService.createTodo(USER_ID, childRequest(parent.getId(), DATE.plusDays(3)));
+
+        assertThat(result.getParentId()).isEqualTo(parent.getId());
+        assertThat(result.getEntryDate()).isEqualTo(DATE);
+        assertThat(result.getPosition()).isEqualTo(2);
+    }
+
+    @Test
+    void createTodo_positionSkipsGapsAndIgnoresChildren() {
+        Todo parent = buildTodo(UUID.randomUUID(), USER_ID, 2);
+        stubDay(DATE, parent, buildChild(parent, 9));
+        when(todoRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(todoService.createTodo(USER_ID, childRequest(null, DATE)).getPosition()).isEqualTo(3);
+    }
+
+    @Test
+    void createTodo_parentOwnedByAnotherUser_isRejected() {
+        Todo parent = buildTodo(UUID.randomUUID(), UUID.randomUUID(), 0);
+        stubFind(parent);
+
+        assertThatThrownBy(() -> todoService.createTodo(USER_ID, childRequest(parent.getId(), DATE)))
+                .isInstanceOf(InvalidTodoException.class);
+        verify(todoRepository, never()).save(any());
+    }
+
+    @Test
+    void createTodo_grandchild_isRejected() {
+        Todo child = buildChild(buildTodo(UUID.randomUUID(), USER_ID, 0), 0);
+        stubFind(child);
+
+        assertThatThrownBy(() -> todoService.createTodo(USER_ID, childRequest(child.getId(), DATE)))
+                .isInstanceOf(InvalidTodoException.class);
+        verify(todoRepository, never()).save(any());
+    }
+
+    @Test
+    void updateTodo_completingParent_completesOpenChildrenOnly() {
+        Todo parent = buildTodo(UUID.randomUUID(), USER_ID, 0);
+        Todo open = buildChild(parent, 0);
+        Todo cancelled = buildChild(parent, 1);
+        cancelled.setCancelled(true);
+        stubFind(parent);
+        stubDay(DATE, parent, open, cancelled);
+
+        UpdateTodoRequestDTO dto = new UpdateTodoRequestDTO();
+        dto.setCompleted(true);
+        todoService.updateTodo(parent.getId(), USER_ID, dto);
+
+        assertThat(open.isCompleted()).isTrue();
+        assertThat(cancelled.isCompleted()).isFalse();
+    }
+
+    @Test
+    void updateTodo_movingParent_movesChildrenAndKeepsTheirPositions() {
+        LocalDate target = DATE.plusDays(1);
+        Todo parent = buildTodo(UUID.randomUUID(), USER_ID, 0);
+        Todo child = buildChild(parent, 3);
+        Todo onTarget = buildTodo(UUID.randomUUID(), USER_ID, 5);
+        stubFind(parent);
+        stubDay(DATE, parent, child);
+        stubDay(target, onTarget);
+
+        UpdateTodoRequestDTO dto = new UpdateTodoRequestDTO();
+        dto.setEntryDate(target);
+        todoService.updateTodo(parent.getId(), USER_ID, dto);
+
+        assertThat(parent.getEntryDate()).isEqualTo(target);
+        assertThat(parent.getPosition()).isEqualTo(6);
+        assertThat(child.getEntryDate()).isEqualTo(target);
+        assertThat(child.getPosition()).isEqualTo(3);
+    }
+
+    @Test
+    void updateTodo_movingChild_isRejected() {
+        Todo child = buildChild(buildTodo(UUID.randomUUID(), USER_ID, 0), 0);
+        stubFind(child);
+
+        UpdateTodoRequestDTO dto = new UpdateTodoRequestDTO();
+        dto.setEntryDate(DATE.plusDays(1));
+
+        assertThatThrownBy(() -> todoService.updateTodo(child.getId(), USER_ID, dto))
+                .isInstanceOf(InvalidTodoException.class);
+        verify(todoRepository, never()).save(any());
+    }
+
+    @Test
+    void reorderTodos_mixedGroups_isRejected() {
+        Todo parent = buildTodo(UUID.randomUUID(), USER_ID, 0);
+        Todo child = buildChild(parent, 0);
+        when(todoRepository.findAllById(any())).thenReturn(List.of(parent, child));
+
+        assertThatThrownBy(() -> todoService.reorderTodos(USER_ID, List.of(child.getId(), parent.getId())))
+                .isInstanceOf(InvalidTodoException.class);
+        verify(todoRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void getTodoSummary_childrenOfCancelledParentCountAsDone() {
+        Todo parent = buildTodo(UUID.randomUUID(), USER_ID, 0);
+        parent.setCancelled(true);
+        when(todoRepository.findByUserIdAndEntryDateBetween(USER_ID, DATE, DATE))
+                .thenReturn(List.of(parent, buildChild(parent, 0)));
+
+        assertThat(todoService.getTodoSummary(USER_ID, DATE, DATE).get(0).isAllCompleted()).isTrue();
+    }
+
+    @Test
+    void reorderTodos_siblingChildren_areRenumbered() {
+        Todo parent = buildTodo(UUID.randomUUID(), USER_ID, 0);
+        Todo first = buildChild(parent, 0);
+        Todo second = buildChild(parent, 1);
+        when(todoRepository.findAllById(any())).thenReturn(List.of(first, second));
+        when(todoRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        todoService.reorderTodos(USER_ID, List.of(second.getId(), first.getId()));
+
+        assertThat(second.getPosition()).isEqualTo(0);
+        assertThat(first.getPosition()).isEqualTo(1);
+    }
+
+    @Test
+    void updateTodo_cancellingOrUntickingParent_leavesChildrenAlone() {
+        Todo parent = buildTodo(UUID.randomUUID(), USER_ID, 0);
+        stubFind(parent);
+
+        UpdateTodoRequestDTO dto = new UpdateTodoRequestDTO();
+        dto.setCancelled(true);
+        dto.setCompleted(false);
+        todoService.updateTodo(parent.getId(), USER_ID, dto);
+
+        verify(todoRepository, never()).findByUserIdAndEntryDateOrderByPositionAscCreatedAtAsc(any(), any());
+        verify(todoRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void updateTodo_childSentItsCurrentDate_isAllowed() {
+        Todo child = buildChild(buildTodo(UUID.randomUUID(), USER_ID, 0), 2);
+        stubFind(child);
+
+        UpdateTodoRequestDTO dto = new UpdateTodoRequestDTO();
+        dto.setEntryDate(DATE);
+
+        assertThat(todoService.updateTodo(child.getId(), USER_ID, dto).get().getPosition()).isEqualTo(2);
     }
 }

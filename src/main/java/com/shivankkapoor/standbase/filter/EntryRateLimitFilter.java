@@ -43,8 +43,8 @@ public class EntryRateLimitFilter extends OncePerRequestFilter {
     private Bucket newBucket() {
         return Bucket.builder()
                 .addLimit(Bandwidth.builder()
-                        .capacity(30)
-                        .refillGreedy(30, Duration.ofMinutes(1))
+                        .capacity(120)
+                        .refillGreedy(120, Duration.ofMinutes(1))
                         .build())
                 .build();
     }
