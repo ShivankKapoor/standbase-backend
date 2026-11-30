@@ -13,4 +13,5 @@ public class TodoResponseDTO {
     private boolean completed;
     private boolean cancelled;
     private int position;
+    private UUID parentId;
 }

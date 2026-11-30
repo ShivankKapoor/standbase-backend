@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.time.LocalDate;
+import java.util.UUID;
 
 @Data
 public class CreateTodoRequestDTO {
@@ -16,4 +17,5 @@ public class CreateTodoRequestDTO {
     @NotBlank
     @Size(max = 500)
     private String content;
+    private UUID parentId;
 }

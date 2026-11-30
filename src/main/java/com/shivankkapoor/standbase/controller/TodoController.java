@@ -77,6 +77,7 @@ public class TodoController {
         response.setCompleted(todo.isCompleted());
         response.setCancelled(todo.isCancelled());
         response.setPosition(todo.getPosition());
+        response.setParentId(todo.getParentId());
         return response;
     }
 }

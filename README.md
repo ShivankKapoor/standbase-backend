@@ -133,12 +133,12 @@ All endpoints below require `Authorization: Bearer <token>`.
 | `POST` | `/entry` | Create or update the entry for `date` — `{ date, content, dayType }` |
 | `DELETE` | `/entry/{date}` | Delete an entry by date (`204`, or `404` if none) |
 | `GET` | `/heatmap?today=` | Word count and day type for each entry in the year up to `today` (`YYYY-MM-DD`), plus the average words per entry |
-| `GET` | `/todos?date=` | List todos for a date, ordered by position |
-| `GET` | `/todos/summary?year=&month=` | Per date in the month that has todos: `{ date, allCompleted }` (completed or cancelled counts as done) |
-| `POST` | `/todos` | Create a todo — `{ entryDate, content }`; appended at the end of that date's list |
-| `PUT` | `/todos/{id}` | Partial update of `content`, `completed`, `cancelled`, or `entryDate` (changing the date moves the todo to the end of the new date's list) |
-| `PUT` | `/todos/reorder` | Reorder todos — `{ ids: [...] }` in the desired order |
-| `DELETE` | `/todos/{id}` | Delete a todo (`204`, or `404` if not yours / missing) |
+| `GET` | `/todos?date=` | List todos for a date, ordered by position within each sibling group (flat list; children carry `parentId`) |
+| `GET` | `/todos/summary?year=&month=` | Per date in the month that has todos: `{ date, allCompleted }` (completed or cancelled counts as done, as does a child of a cancelled todo) |
+| `POST` | `/todos` | Create a todo — `{ entryDate, content, parentId? }`; appended after its siblings. A child takes its parent's date. One level of nesting only (`400` otherwise) |
+| `PUT` | `/todos/{id}` | Partial update of `content`, `completed`, `cancelled`, or `entryDate` (changing the date moves the todo and its children to the end of the new date's list; a child can't be moved alone). Completing a parent completes its non-cancelled children |
+| `PUT` | `/todos/reorder` | Reorder siblings — `{ ids: [...] }` in the desired order; all must share a date and parent (`400` otherwise) |
+| `DELETE` | `/todos/{id}` | Delete a todo and its children (`204`, or `404` if not yours / missing) |
 | `GET` | `/credits?year=&month=` | `{ used, workedDays, average, days: [{ date, monthTotal, didNotWork, used }] }` for a month |
 | `PUT` | `/credits/{date}` | Set a day's `{ monthTotal, didNotWork }` (not both); `null` and `false` clears it. Returns the updated month. `400` if the total is out of order with other days |
 
