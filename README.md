@@ -35,6 +35,7 @@ The REST API for [Standbase](https://standbase.shivankkapoor.com), a personal st
 ## Prerequisites
 
 - Java 25+
+- Docker, to run the tests (`./gradlew test` starts a throwaway PostgreSQL)
 - PostgreSQL (run `schema.sql` to initialise tables, indexes, and the `standbase_app` role)
 - A running [Aldrop](https://github.com/ShivankKapoor/aldrop) instance with a platform registered
   for Standbase (see that repo's README for platform setup)
