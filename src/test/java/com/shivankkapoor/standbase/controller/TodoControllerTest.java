@@ -9,6 +9,7 @@ import com.shivankkapoor.standbase.dto.request.UpdateTodoRequestDTO;
 import com.shivankkapoor.standbase.dto.response.TodoSummaryResponseDTO;
 import com.shivankkapoor.standbase.model.Todo;
 import com.shivankkapoor.standbase.service.IpService;
+import com.shivankkapoor.standbase.service.InvalidTodoException;
 import com.shivankkapoor.standbase.service.AuthService;
 import com.shivankkapoor.standbase.service.TodoService;
 import org.junit.jupiter.api.BeforeEach;
@@ -295,5 +296,68 @@ class TodoControllerTest {
     void getTodoSummary_unauthenticated_returns401() throws Exception {
         mockMvc.perform(get("/todos/summary?year=2026&month=5"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void createTodo_withParentId_passesItThroughAndReturnsIt() throws Exception {
+        UUID parentId = UUID.randomUUID();
+        Todo child = buildTodo();
+        child.setParentId(parentId);
+        when(todoService.createTodo(eq(USER_ID), any())).thenReturn(child);
+
+        mockMvc.perform(post("/todos")
+                        .header("Authorization", "Bearer " + TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"entryDate\":\"2026-05-26\",\"content\":\"Child\",\"parentId\":\"" + parentId + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.parentId").value(parentId.toString()));
+
+        ArgumentCaptor<CreateTodoRequestDTO> captor = ArgumentCaptor.forClass(CreateTodoRequestDTO.class);
+        verify(todoService).createTodo(eq(USER_ID), captor.capture());
+        assertThat(captor.getValue().getParentId()).isEqualTo(parentId);
+    }
+
+    @Test
+    void createTodo_malformedParentId_returns400() throws Exception {
+        mockMvc.perform(post("/todos")
+                        .header("Authorization", "Bearer " + TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"entryDate\":\"2026-05-26\",\"content\":\"Child\",\"parentId\":\"nope\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void createTodo_invalidParent_returns400WithMessage() throws Exception {
+        when(todoService.createTodo(eq(USER_ID), any())).thenThrow(new InvalidTodoException("Parent todo not found"));
+
+        mockMvc.perform(post("/todos")
+                        .header("Authorization", "Bearer " + TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"entryDate\":\"2026-05-26\",\"content\":\"Child\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Parent todo not found"));
+    }
+
+    @Test
+    void updateTodo_invalidMove_returns400() throws Exception {
+        when(todoService.updateTodo(eq(TODO_ID), eq(USER_ID), any()))
+                .thenThrow(new InvalidTodoException("A child todo cannot be moved without its parent"));
+
+        mockMvc.perform(put("/todos/" + TODO_ID)
+                        .header("Authorization", "Bearer " + TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"entryDate\":\"2026-05-27\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void reorderTodos_mixedGroups_returns400() throws Exception {
+        when(todoService.reorderTodos(eq(USER_ID), any())).thenThrow(new InvalidTodoException("Mixed"));
+
+        mockMvc.perform(put("/todos/reorder")
+                        .header("Authorization", "Bearer " + TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ids\":[\"" + TODO_ID + "\"]}"))
+                .andExpect(status().isBadRequest());
     }
 }
