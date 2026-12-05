@@ -1,4 +1,26 @@
+stages:
+  - test
+  - deploy
+
+test:
+  stage: test
+  image: eclipse-temurin:25-jdk
+  services:
+    - name: postgres:17
+      alias: db
+  variables:
+    POSTGRES_DB: standbase
+    POSTGRES_PASSWORD: ci-only
+    TEST_DB_URL: jdbc:postgresql://db:5432/standbase
+  script:
+    - apt-get update -qq && apt-get install -y -qq postgresql-client >/dev/null
+    - export PGPASSWORD="$POSTGRES_PASSWORD"
+    - until pg_isready -q -h db -U postgres; do sleep 1; done
+    - psql -q -v ON_ERROR_STOP=1 -h db -U postgres -d standbase -f schema.sql
+    - ./gradlew test
+
 deploy:
+  stage: deploy
   image: alpine:latest
   resource_group: production
   before_script:

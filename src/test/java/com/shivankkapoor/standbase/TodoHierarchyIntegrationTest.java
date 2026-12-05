@@ -16,8 +16,6 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 
@@ -35,20 +33,27 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Parent/child todos end to end against a real Postgres built from schema.sql, connected as the
- * least-privilege app role. Only session validation is stubbed. Needs Docker.
+ * least-privilege app role. Only session validation is stubbed. Uses the database at TEST_DB_URL if set
+ * (already loaded with schema.sql), otherwise starts one with Testcontainers, which needs Docker.
  */
 @SpringBootTest
-@Testcontainers
 class TodoHierarchyIntegrationTest {
 
-    @Container
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17")
-            .withDatabaseName("standbase")
-            .withCopyFileToContainer(MountableFile.forHostPath("schema.sql"), "/docker-entrypoint-initdb.d/schema.sql");
+    private static final String EXTERNAL_DB_URL = System.getenv("TEST_DB_URL");
+
+    private static final PostgreSQLContainer postgres = EXTERNAL_DB_URL == null ? startPostgres() : null;
+
+    private static PostgreSQLContainer startPostgres() {
+        PostgreSQLContainer container = new PostgreSQLContainer("postgres:17")
+                .withDatabaseName("standbase")
+                .withCopyFileToContainer(MountableFile.forHostPath("schema.sql"), "/docker-entrypoint-initdb.d/schema.sql");
+        container.start();
+        return container;
+    }
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.url", () -> postgres == null ? EXTERNAL_DB_URL : postgres.getJdbcUrl());
         registry.add("spring.datasource.username", () -> "standbase_app");
         registry.add("spring.datasource.password", () -> "your_secure_password_here");
         registry.add("aldrop.base-url", () -> "http://localhost:1");
