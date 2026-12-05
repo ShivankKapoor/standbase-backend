@@ -27,6 +27,6 @@ deploy:
     - apk add --no-cache openssh-client sshpass
   script:
     - export SSHPASS="$SSH_PASS"
-    - sshpass -e ssh -o UserKnownHostsFile="$KNOWN_HOSTS" "$SSH_USER@10.0.0.66" "cd ~/apps/standbase/standbase-backend && git pull --ff-only && docker compose up -d --build"
+    - sshpass -e ssh -o UserKnownHostsFile="$KNOWN_HOSTS" "$SSH_USER@$DEPLOY_HOST" "cd ~/apps/standbase/standbase-backend && git pull --ff-only && docker compose up -d --build"
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
